@@ -97,6 +97,19 @@ export interface Envelope<T> {
   fetchedAt: string
   expiresAt: string
 }
+/** AI summary generated through the local monica-api service; each generation spends Monica summary quota. */
+export interface VideoSummary extends Observation {
+  videoId: string
+  language: string
+  text: string
+  /** Points deducted for this generation, when monica-api could measure it. */
+  charged: number | null
+}
+export interface SummaryState {
+  saved: Envelope<VideoSummary> | null
+  /** A generation for this video is already running in this process. */
+  pending: boolean
+}
 export interface ProviderState {
   id: ProviderId
   base: string

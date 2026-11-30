@@ -164,6 +164,13 @@ td { border-bottom:1px solid var(--line-light); }
 .full-transcript { margin:13px 0 0; }
 .full-transcript summary { color:var(--accent-dark); cursor:pointer; font-weight:650; }
 .full-transcript pre { font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+.summary-start p { margin:0; max-width:520px; line-height:1.55; }
+.summary-text { line-height:1.7; overflow-wrap:anywhere; max-width:780px; }
+.summary-text h3 { font-size:15px; margin:18px 0 6px; color:var(--accent-dark); }
+.summary-text h3:first-child { margin-top:4px; }
+.summary-text p { margin:6px 0; }
+.summary-text ul, .summary-text ol { margin:6px 0; padding-left:22px; }
+.summary-text li + li { margin-top:4px; }
 .analysis-context { color:var(--muted); font-size:12px; margin-bottom:13px; }
 .analysis-context a { color:var(--accent); display:inline-flex; align-items:center; }
 .analysis-stats { background:#e6f2e9; margin-bottom:14px; padding:13px 0; }

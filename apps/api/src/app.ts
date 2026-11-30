@@ -6,6 +6,7 @@ import type { CommentOrder, VideoKind } from '@atlas/shared'
 import { Cache } from './cache.ts'
 import { DEFAULT_INVIDIOUS, DEFAULT_PIPED, DEFAULT_PIPED_MEDIA, Invidious, Piped, VIDEO_ID } from './provider.ts'
 import { ApiError, VideoService } from './service.ts'
+import { DEFAULT_MONICA, Summarizer } from './summary.ts'
 import { safeBase, Telemetry, Transport, UpstreamError } from './transport.ts'
 
 export interface AppOptions {
@@ -13,6 +14,9 @@ export interface AppOptions {
   invidious?: string
   piped?: string
   media?: string
+  monica?: string
+  monicaKey?: string
+  summaryTimeoutMs?: number
   webRoot?: string
   logger?: boolean
   gapMs?: number
@@ -44,6 +48,8 @@ export function createApp(options: AppOptions = {}) {
     new Piped(options.piped ?? process.env.PIPED_URL ?? DEFAULT_PIPED, transport, media),
   ]
   const service = new VideoService(providers, cache, telemetry)
+  const summarizer = new Summarizer(options.monica ?? process.env.MONICA_API_URL ?? DEFAULT_MONICA, cache,
+    options.monicaKey ?? process.env.MONICA_API_KEY ?? '', options.summaryTimeoutMs)
   const images = new Map<string, {bytes: Buffer; mime: string; expires: number}>()
   const imagePending = new Map<string, Promise<Image>>()
   const imageMisses = new Map<string, number>()
@@ -84,6 +90,13 @@ export function createApp(options: AppOptions = {}) {
   app.get<{Params: VideoParams & {track: string}}>('/api/videos/:id/transcripts/:track', async req => {
     if (!trackPattern.test(req.params.track)) throw new ApiError('INVALID_TRACK', '字幕轨道参数无效。', 400)
     return service.transcript(validId(req.params.id), req.params.track)
+  })
+  app.get<{Params: VideoParams}>('/api/videos/:id/summary', async req => summarizer.state(validId(req.params.id)))
+  app.post<{Params: VideoParams}>('/api/videos/:id/summary', async req => {
+    // Generating spends Monica quota. A custom header forces a CORS preflight, which this API never grants,
+    // so other sites cannot trigger it with a simple cross-origin POST.
+    if (req.headers['x-atlas-action'] !== 'summarize') throw new ApiError('SUMMARY_FORBIDDEN', '缺少摘要请求标记。', 403)
+    return summarizer.create(validId(req.params.id))
   })
   app.get<{Params: VideoParams}>('/api/thumbnail/:id', async (req, reply) => {
     const id = validId(req.params.id)

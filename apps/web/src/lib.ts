@@ -20,11 +20,11 @@ export const stamp = (ms: number) => {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(x => String(x).padStart(2, '0')).join(':') + '.' + String(Math.floor(ms % 1000)).padStart(3, '0')
 }
-export const sourceLabel = (id: string) => ({invidious:'Invidious', piped:'Piped'}[id] ?? id)
+export const sourceLabel = (id: string) => ({invidious:'Invidious', piped:'Piped', monica:'Monica'}[id] ?? id)
 export const detailLink = (v: Video) => '#/video/' + v.id + '?source=' + encodeURIComponent(v.source)
 
-export async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch('/api' + path, {signal})
+export async function request<T>(path: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
+  const response = await fetch('/api' + path, {...init, signal})
   const json = await response.json().catch(() => null)
   if (!response.ok) {
     const reasons = Array.isArray(json?.reasons) ? json.reasons.filter(Boolean) : []

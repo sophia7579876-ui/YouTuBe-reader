@@ -29,13 +29,20 @@ export class Cache {
     `)
   }
   close() { this.db.close() }
+  private read<T>(key: string): Envelope<T> | null {
+    const hit = this.db.prepare('SELECT value, fetched, expires FROM cache WHERE key = ? AND expires > ?').get(key, Date.now())
+    return hit ? {data: JSON.parse(String(hit.value)), cached: true,
+      fetchedAt: new Date(Number(hit.fetched)).toISOString(), expiresAt: new Date(Number(hit.expires)).toISOString()} : null
+  }
+  /** Stored value only: never loads, so callers can show what exists without spending upstream quota. */
+  peek<T>(identity: unknown) { return this.read<T>(keyOf(['atlas-v1', identity])) }
+  loading(identity: unknown) { return this.pending.has(keyOf(['atlas-v1', identity])) }
   async get<T>(identity: unknown, ttl: number | ((data: T) => number), load: () => Promise<T>): Promise<Envelope<T>> {
     const key = keyOf(['atlas-v1', identity])
-    const hit = this.db.prepare('SELECT value, fetched, expires FROM cache WHERE key = ? AND expires > ?').get(key, Date.now())
+    const hit = this.read<T>(key)
     if (hit) {
       this.telemetry.counters.cacheHits++
-      return {data: JSON.parse(String(hit.value)), cached: true,
-        fetchedAt: new Date(Number(hit.fetched)).toISOString(), expiresAt: new Date(Number(hit.expires)).toISOString()}
+      return hit
     }
     const waiting = this.pending.get(key)
     if (waiting) {

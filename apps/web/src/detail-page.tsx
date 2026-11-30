@@ -1,12 +1,13 @@
-import { useDeferredValue, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, ChevronDown, Clipboard, Download, LoaderCircle, MessageCircle, Search, ThumbsUp } from 'lucide-react'
-import type { Comment, CommentOrder, CommentPage, Detail, Envelope, Track, Transcript } from '@atlas/shared'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ArrowUpRight, ChevronDown, Clipboard, Download, LoaderCircle, MessageCircle, Search, Sparkles, ThumbsUp } from 'lucide-react'
+import type { Comment, CommentOrder, CommentPage, Detail, Envelope, SummaryState, Track, Transcript, VideoSummary } from '@atlas/shared'
 import { date, dateTime, duration, number, request, stamp, useResource } from './lib.ts'
 import { saveFile } from './export.ts'
+import { boldRuns, summaryBlocks } from './summary-text.ts'
 import { CacheTime, Empty, ErrorBox, Loading, Source, Thumbnail } from './ui.tsx'
 
 export function DetailPage({id, preferred}: {id: string; preferred?: string}) {
-  const [tab, setTab] = useState<'comments'|'transcripts'>('comments')
+  const [tab, setTab] = useState<'comments'|'transcripts'|'summary'>('comments')
   const [version, retry] = useState(0)
   const base = '/videos/' + id
   const query = preferred ? '?source=' + encodeURIComponent(preferred) : ''
@@ -42,10 +43,14 @@ export function DetailPage({id, preferred}: {id: string; preferred?: string}) {
         <button className={tab === 'transcripts' ? 'selected' : ''} aria-pressed={tab === 'transcripts'} onClick={() => {commentFeed.preserve(); setTab('transcripts')}}>
           字幕 {tracks && <span>({tracks.length})</span>}
         </button>
+        <button className={tab === 'summary' ? 'selected' : ''} aria-pressed={tab === 'summary'} onClick={() => {commentFeed.preserve(); setTab('summary')}}>
+          AI 摘要
+        </button>
       </div>
       {tab === 'comments' ? <Comments base={base} feed={commentFeed}/>
-        : <Transcripts key={id + (detail.data?.fetchedAt ?? '')} base={base} tracks={tracks}
-          loading={detail.loading} error={detail.error} id={id}/>}
+        : tab === 'transcripts' ? <Transcripts key={id + (detail.data?.fetchedAt ?? '')} base={base} tracks={tracks}
+          loading={detail.loading} error={detail.error} id={id}/>
+        : <Summary key={id} base={base}/>}
     </section>
   </>
 }
@@ -222,4 +227,64 @@ function Transcripts({base, id, tracks, loading, error}: {base: string; id: stri
       <details className="full-transcript"><summary>完整字幕文本</summary><pre>{transcript.text}</pre></details>
     </>}
   </>
+}
+
+function Summary({base}: {base: string}) {
+  const [version, reload] = useState(0)
+  const state = useResource<SummaryState>(base + '/summary', version)
+  const [created, setCreated] = useState<Envelope<VideoSummary>>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [copyState, setCopyState] = useState('')
+  const result = created ?? state.data?.saved ?? undefined
+  async function generate() {
+    setBusy(true)
+    setError('')
+    try {
+      setCreated(await request<Envelope<VideoSummary>>(base + '/summary', undefined,
+        {method: 'POST', headers: {'X-Atlas-Action': 'summarize'}}))
+    } catch (cause) { setError((cause as Error).message) }
+    finally { setBusy(false) }
+  }
+  // A generation started before this tab opened (another tab, a reload) is joined, not paid for again.
+  const pending = state.data?.pending === true
+  useEffect(() => { if (pending) void generate() }, [pending])
+  async function copy() {
+    if (!result) return
+    try {
+      await navigator.clipboard.writeText(result.data.text)
+      setCopyState('已复制')
+    } catch { setCopyState('复制权限不足，可手动选择文本。') }
+  }
+  if (state.loading) return <Loading>正在查找已保存的摘要…</Loading>
+  if (state.error) return <ErrorBox message={state.error} retry={() => reload(v => v + 1)}/>
+  return <>
+    {!result && !busy && <div className="empty summary-start">
+      <strong>用 Monica 生成这条视频的中文摘要</strong>
+      <p>请求本机 monica-api 服务，每生成一次约扣 100 分 Monica 摘要额度。结果保存在本机，之后打开不再扣分。</p>
+      <div><button className="button primary" onClick={() => void generate()}><Sparkles size={16}/>生成 AI 摘要</button></div>
+    </div>}
+    {busy && <Loading>正在请求 Monica 生成摘要，通常需要 20 秒到 1 分钟…</Loading>}
+    {error && <ErrorBox message={error} retry={() => void generate()}/>}
+    {result && <>
+      <div className="detail-toolbar">
+        <div className="comment-meta meta-items"><Source id={result.data.source}/><CacheTime response={result}/>
+          {result.data.charged !== null && <span>生成扣费 {number(result.data.charged)} 分</span>}
+          {copyState && <span role="status">{copyState}</span>}
+        </div>
+        <button className="button outline small" onClick={() => void copy()}><Clipboard size={15}/>复制摘要</button>
+      </div>
+      <SummaryText text={result.data.text}/>
+    </>}
+  </>
+}
+
+function SummaryText({text}: {text: string}) {
+  const inline = (value: string) => boldRuns(value).map((run, i) => run.bold ? <strong key={i}>{run.text}</strong> : run.text)
+  return <article className="summary-text" aria-label="AI 摘要">
+    {summaryBlocks(text).map((block, i) => block.kind === 'heading' ? <h3 key={i}>{inline(block.text)}</h3>
+      : block.kind === 'paragraph' ? <p key={i}>{inline(block.text)}</p>
+      : block.ordered ? <ol key={i}>{block.items.map((item, j) => <li key={j}>{inline(item)}</li>)}</ol>
+      : <ul key={i}>{block.items.map((item, j) => <li key={j}>{inline(item)}</li>)}</ul>)}
+  </article>
 }

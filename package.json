@@ -14,7 +14,7 @@
     "build": "npm run typecheck && npm run build -w @atlas/web && esbuild apps/api/src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=apps/api/dist/server.mjs",
     "start": "node --use-env-proxy apps/api/dist/server.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --use-env-proxy --import tsx --test tests/unit.test.ts",
+    "test": "node --use-env-proxy --import tsx --test tests/unit.test.ts tests/summary.test.ts",
     "test:live": "node --use-env-proxy --import tsx tests/live.ts",
     "test:browser": "playwright test --config tests/playwright.config.ts",
     "test:fallback": "node --use-env-proxy --import tsx tests/fallback-live.ts",

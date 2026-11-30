@@ -1,6 +1,6 @@
 # Video Atlas · 视频图谱
 
-用公开 API 搜索 YouTube 视频，查看统计、评论、回复和带时间戳的字幕。用同一批结果做筛选、分析和导出。应用无需账号或 YouTube API Key，页面没有播放器。
+用公开 API 搜索 YouTube 视频，查看统计、评论、回复和带时间戳的字幕。用同一批结果做筛选、分析和导出。应用无需账号或 YouTube API Key，页面没有播放器。可选的 AI 摘要需要本机运行 monica-api。
 
 ## 一键启动
 
@@ -23,8 +23,9 @@ npm ci && npm run build && npm start
 1. 输入 `AI Agent`、`Claude Code`、`OpenAI Codex`、`AI automation` 或中文关键词。选择 20、50、100 条及视频类型，随后搜索。时间和最低播放量过滤随改随用。表头可切换升序／降序，范围是已获取样本。
 2. 列表先呈现搜索直接可用的统计，依次查询前 3 条的点赞和评论数。需要更多时点击 **补齐点赞和评论数**。补齐遵守上游限速，100 条可能需要数分钟，支持停止。未知值显示为 `—`。
 3. 点击标题打开详情，展开回复或加载下一页。评论关键词筛选只作用于已经加载的内容。字幕页可换轨、复制全文和导出带时间戳的 TXT。
-4. **数据分析** 使用当前筛选的结果。**数据源状态** 显示配置、最近请求、错误、缓存和回退计数。
-5. **JSON／CSV** 按当前筛选和排序导出全量已取结果，包含单字段来源和采集时间。CSV 中未知值为空，JSON 中为 `null`。
+4. 详情页的 **AI 摘要** 标签通过本机的 [monica-api](../tools/monica-api) 生成中文摘要。先在 `tools/monica-api` 目录运行 `npm start`，再点击 **生成 AI 摘要**。每生成一次约扣 100 分 Monica 摘要额度，通常需要 20 秒到 1 分钟。结果保存在本机 SQLite 90 天，再次打开不重复扣分。超过 4 小时的视频常因 Monica 网关超时而失败。
+5. **数据分析** 使用当前筛选的结果。**数据源状态** 显示配置、最近请求、错误、缓存和回退计数。
+6. **JSON／CSV** 按当前筛选和排序导出全量已取结果，包含单字段来源和采集时间。CSV 中未知值为空，JSON 中为 `null`。
 
 ## 配置
 
@@ -36,6 +37,8 @@ npm ci && npm run build && npm start
 | `PIPED_URL` | `https://api.piped.private.coffee` |
 | `PIPED_MEDIA_URL` | `https://proxy.piped.private.coffee` |
 | `ATLAS_DB` | `.data/atlas.sqlite` |
+| `MONICA_API_URL` | `http://127.0.0.1:8787`，AI 摘要所用的 monica-api 服务 |
+| `MONICA_API_KEY` | 空；monica-api 启用鉴权时填写 |
 | `PORT` / `HOST` | `3000` / `127.0.0.1`，生产 |
 | `WEB_PORT` / `API_PORT` / `WEB_HOST` | `5173` / `3000` / `127.0.0.1`，开发 |
 
