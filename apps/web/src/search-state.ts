@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Envelope, SearchOptions, SearchResult, Video, VideoSort, VideoStats } from '@atlas/shared'
 import { DAY, sortVideos } from '@atlas/shared/analysis'
 import { request } from './lib.ts'
+import { useListSummaries } from './summary-state.ts'
 
 export function useSearch() {
   const [query, setQuery] = useState('')
@@ -29,10 +30,12 @@ export function useSearch() {
         && Date.parse(v.publishedAt) <= dateRef))), order.key, order.descending)
   }, [response, stats, minimum, age, dateRef, order])
   useEffect(() => () => { searchRequest.current?.abort(); statsRequest.current?.abort() }, [])
+  const summaries = useListSummaries((response?.data.videos ?? []).map(v => v.id))
 
   async function search(value = query) {
     const q = value.trim()
     if (!q) return
+    summaries.stop()
     setQuery(q)
     setSearching(true)
     setError('')
@@ -88,7 +91,7 @@ export function useSearch() {
   return {query, setQuery, limit, setLimit, kind, setKind, age, setAge, minimum, setMinimum,
     order, setOrder, response, videos, searching, error, search, enrich: () => collect(targets), progress,
     cancelEnrich: () => {statsRequest.current?.abort(); setProgress(undefined)},
-    canEnrich: targets.length > 0,
+    canEnrich: targets.length > 0, summaries,
   }
 }
 export type SearchState = ReturnType<typeof useSearch>

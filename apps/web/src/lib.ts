@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Video } from '@atlas/shared'
+import type { Envelope, Video, VideoSummary } from '@atlas/shared'
 
 const numberFormat = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 1})
 export const number = (value: number | null) => value === null ? '—' : numberFormat.format(value)
@@ -23,15 +23,24 @@ export const stamp = (ms: number) => {
 export const sourceLabel = (id: string) => ({invidious:'Invidious', piped:'Piped', monica:'Monica'}[id] ?? id)
 export const detailLink = (v: Video) => '#/video/' + v.id + '?source=' + encodeURIComponent(v.source)
 
+export class RequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null) { super(message) }
+}
+
 export async function request<T>(path: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
   const response = await fetch('/api' + path, {...init, signal})
   const json = await response.json().catch(() => null)
   if (!response.ok) {
     const reasons = Array.isArray(json?.reasons) ? json.reasons.filter(Boolean) : []
-    throw new Error([json?.message ?? '请求失败（HTTP ' + response.status + '）', ...reasons].join(' '))
+    throw new RequestError([json?.message ?? '请求失败（HTTP ' + response.status + '）', ...reasons].join(' '),
+      response.status, typeof json?.error === 'string' ? json.error : null)
   }
   return json as T
 }
+
+/** Starts a paid Monica summary for one video; the server joins concurrent calls for the same video. */
+export const createSummary = (id: string, signal?: AbortSignal) => request<Envelope<VideoSummary>>(
+  '/videos/' + id + '/summary', signal, {method: 'POST', headers: {'X-Atlas-Action': 'summarize'}})
 
 export function useResource<T>(url: string | null, version = 0) {
   const [result, setResult] = useState<{url: string; version: number; data?: T; error?: string}>()

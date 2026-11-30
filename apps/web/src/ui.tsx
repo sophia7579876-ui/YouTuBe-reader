@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { AlertTriangle, ImageOff, LoaderCircle } from 'lucide-react'
 import type { Envelope, Video } from '@atlas/shared'
 import { dateTime, duration, sourceLabel } from './lib.ts'
+import { boldRuns, summaryBlocks } from './summary-text.ts'
 
 export function Source({id}: {id: string}) {
   return <span className={'source-tag ' + (id === 'piped' ? 'source-piped' : '')}><i />{sourceLabel(id)}</span>
@@ -32,4 +33,13 @@ export function Empty({title, children}: {title: string; children?: ReactNode}) 
 }
 export function Heading({title, children}: {title: string; children?: ReactNode}) {
   return <header className="page-heading"><h1>{title}</h1>{children && <p>{children}</p>}</header>
+}
+export function SummaryText({text}: {text: string}) {
+  const inline = (value: string) => boldRuns(value).map((run, i) => run.bold ? <strong key={i}>{run.text}</strong> : run.text)
+  return <article className="summary-text" aria-label="AI 摘要">
+    {summaryBlocks(text).map((block, i) => block.kind === 'heading' ? <h3 key={i}>{inline(block.text)}</h3>
+      : block.kind === 'paragraph' ? <p key={i}>{inline(block.text)}</p>
+      : block.ordered ? <ol key={i}>{block.items.map((item, j) => <li key={j}>{inline(item)}</li>)}</ol>
+      : <ul key={i}>{block.items.map((item, j) => <li key={j}>{inline(item)}</li>)}</ul>)}
+  </article>
 }

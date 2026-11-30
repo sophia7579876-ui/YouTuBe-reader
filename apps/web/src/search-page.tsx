@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, Download, Search, Table2 } from 'lucide-react'
-import type { Video, VideoSort } from '@atlas/shared'
+import { Fragment, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, Download, LoaderCircle, Search, Sparkles, Table2 } from 'lucide-react'
+import type { Envelope, Video, VideoSort, VideoSummary } from '@atlas/shared'
 import { date, dateTime, detailLink, number, sourceLabel } from './lib.ts'
 import { exportCsv, saveFile } from './export.ts'
-import { CacheTime, Empty, ErrorBox, Heading, Loading, Source, Thumbnail } from './ui.tsx'
+import { CacheTime, Empty, ErrorBox, Heading, Loading, Source, SummaryText, Thumbnail } from './ui.tsx'
 import type { SearchState } from './search-state.ts'
+import type { ListSummaries } from './summary-state.ts'
 
 const suggestions = ['AI Agent', 'Claude Code', 'OpenAI Codex', 'AI automation']
 const sortNames: Record<VideoSort, string> = {views:'播放量', publishedAt:'发布日期', comments:'评论数', likes:'点赞数'}
@@ -18,6 +19,8 @@ export function SearchPage({s}: {s: SearchState}) {
   const visible = s.videos.slice((current - 1) * pageSize, current * pageSize)
   const active = s.response?.data.options
   const pending = !!s.progress && s.progress.done < s.progress.total
+  const sm = s.summaries
+  const waiting = sm.missing(s.videos.map(v => v.id))
   function runSearch(value?: string) {
     setPage(1)
     void s.search(value)
@@ -107,10 +110,21 @@ export function SearchPage({s}: {s: SearchState}) {
             <button className="button secondary small" disabled={!s.canEnrich || pending} onClick={() => void s.enrich()}>
               {pending ? '补齐中 ' + s.progress!.done + '/' + s.progress!.total : '补齐点赞和评论数'}
             </button>
+            {sm.running && <button className="button subtle small" type="button" onClick={sm.stop}>停止生成</button>}
+            <button className="button secondary small" disabled={sm.running || !waiting.length} onClick={() => void sm.generate(s.videos.map(v => v.id))}
+              title="按当前筛选和排序依次生成，每条约扣 100 分 Monica 摘要额度；已生成的不再扣分">
+              {sm.running ? <LoaderCircle className="spin" size={15}/> : <Sparkles size={15}/>}
+              {sm.running ? '摘要生成中 ' + sm.progress!.done + '/' + sm.progress!.total
+                : waiting.length ? '生成 ' + waiting.length + ' 条摘要 · 约 ' + number(waiting.length * 100) + ' 分' : '摘要已全部生成'}
+            </button>
             {!!s.videos.length && <a href="#/analysis" className="button outline small"><BarChart3 size={15} />分析</a>}
           </div>
         </div>
         {s.response.data.warnings.length > 0 && <div className="notice warning" role="status">{s.response.data.warnings.join(' ')}</div>}
+        {sm.fatal && <ErrorBox message={sm.fatal}/>}
+        {sm.progress && !sm.running && sm.progress.failed > 0 && <div className="notice warning" role="status">
+          有 {sm.progress.failed} 条摘要生成失败，再点一次生成按钮会只重试缺少的。
+        </div>}
         {s.progress && s.progress.done === s.progress.total && s.progress.missing > 0 && <div className="notice warning">
           有 {s.progress.missing} 条视频的统计仍缺失。
         </div>}
@@ -122,7 +136,7 @@ export function SearchPage({s}: {s: SearchState}) {
                 <button onClick={() => sortBy(key,true)}>{label}
                   {s.order.key === key && (s.order.descending ? <ArrowDown size={13}/> : <ArrowUp size={13}/>)}
                 </button></th>)}<th scope="col">来源</th></tr></thead>
-              <tbody>{visible.map(v => <VideoRow key={v.id} video={v} />)}</tbody>
+              <tbody>{visible.map(v => <VideoRows key={v.id} video={v} summaries={sm} />)}</tbody>
             </table>
           </div>
           <div className="pagination">
@@ -139,8 +153,37 @@ export function SearchPage({s}: {s: SearchState}) {
   </>
 }
 
-function VideoRow({video: v}: {video: Video}) {
-  return <tr>
+function VideoRows({video, summaries: sm}: {video: Video; summaries: ListSummaries}) {
+  const summary = sm.items[video.id]
+  const error = sm.errors[video.id]
+  const working = sm.running && sm.progress?.current === video.id
+  const extra = !!summary || !!error || working
+  return <Fragment>
+    <VideoRow video={video} joined={extra}/>
+    {extra && <tr className="summary-row"><td colSpan={6}>
+      {summary ? <ListSummary summary={summary}/>
+        : working ? <span className="summary-note"><LoaderCircle className="spin" size={14}/>正在请求 Monica 生成摘要…</span>
+        : <span className="summary-note error">摘要生成失败：{error}</span>}
+    </td></tr>}
+  </Fragment>
+}
+
+// Monica often opens with "以下是关于 X 的综合摘要：", which would fill the collapsed preview.
+const boilerplate = /^以下是[^\n]{0,60}摘要[：:]\s*\n+/
+
+function ListSummary({summary}: {summary: Envelope<VideoSummary>}) {
+  const [open, setOpen] = useState(false)
+  return <div className={'list-summary' + (open ? ' open' : '')}>
+    <span className="summary-tag"><Sparkles size={12}/>AI 摘要</span>
+    <SummaryText text={summary.data.text.replace(boilerplate, '')}/>
+    <button className="quick-link" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      {open ? '收起摘要' : '展开全文'}
+    </button>
+  </div>
+}
+
+function VideoRow({video: v, joined}: {video: Video; joined: boolean}) {
+  return <tr className={joined ? 'joined' : undefined}>
     <td><div className="video-cell"><a href={detailLink(v)} tabIndex={-1} aria-hidden="true"><Thumbnail video={v}/></a>
       <div className="video-title"><a href={detailLink(v)}>{v.title}</a>
         <div className="video-channel">

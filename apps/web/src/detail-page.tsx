@@ -1,10 +1,9 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, ChevronDown, Clipboard, Download, LoaderCircle, MessageCircle, Search, Sparkles, ThumbsUp } from 'lucide-react'
 import type { Comment, CommentOrder, CommentPage, Detail, Envelope, SummaryState, Track, Transcript, VideoSummary } from '@atlas/shared'
-import { date, dateTime, duration, number, request, stamp, useResource } from './lib.ts'
+import { createSummary, date, dateTime, duration, number, request, stamp, useResource } from './lib.ts'
 import { saveFile } from './export.ts'
-import { boldRuns, summaryBlocks } from './summary-text.ts'
-import { CacheTime, Empty, ErrorBox, Loading, Source, Thumbnail } from './ui.tsx'
+import { CacheTime, Empty, ErrorBox, Loading, Source, SummaryText, Thumbnail } from './ui.tsx'
 
 export function DetailPage({id, preferred}: {id: string; preferred?: string}) {
   const [tab, setTab] = useState<'comments'|'transcripts'|'summary'>('comments')
@@ -50,7 +49,7 @@ export function DetailPage({id, preferred}: {id: string; preferred?: string}) {
       {tab === 'comments' ? <Comments base={base} feed={commentFeed}/>
         : tab === 'transcripts' ? <Transcripts key={id + (detail.data?.fetchedAt ?? '')} base={base} tracks={tracks}
           loading={detail.loading} error={detail.error} id={id}/>
-        : <Summary key={id} base={base}/>}
+        : <Summary key={id} base={base} id={id}/>}
     </section>
   </>
 }
@@ -229,7 +228,7 @@ function Transcripts({base, id, tracks, loading, error}: {base: string; id: stri
   </>
 }
 
-function Summary({base}: {base: string}) {
+function Summary({base, id}: {base: string; id: string}) {
   const [version, reload] = useState(0)
   const state = useResource<SummaryState>(base + '/summary', version)
   const [created, setCreated] = useState<Envelope<VideoSummary>>()
@@ -241,8 +240,7 @@ function Summary({base}: {base: string}) {
     setBusy(true)
     setError('')
     try {
-      setCreated(await request<Envelope<VideoSummary>>(base + '/summary', undefined,
-        {method: 'POST', headers: {'X-Atlas-Action': 'summarize'}}))
+      setCreated(await createSummary(id))
     } catch (cause) { setError((cause as Error).message) }
     finally { setBusy(false) }
   }
@@ -279,12 +277,3 @@ function Summary({base}: {base: string}) {
   </>
 }
 
-function SummaryText({text}: {text: string}) {
-  const inline = (value: string) => boldRuns(value).map((run, i) => run.bold ? <strong key={i}>{run.text}</strong> : run.text)
-  return <article className="summary-text" aria-label="AI 摘要">
-    {summaryBlocks(text).map((block, i) => block.kind === 'heading' ? <h3 key={i}>{inline(block.text)}</h3>
-      : block.kind === 'paragraph' ? <p key={i}>{inline(block.text)}</p>
-      : block.ordered ? <ol key={i}>{block.items.map((item, j) => <li key={j}>{inline(item)}</li>)}</ol>
-      : <ul key={i}>{block.items.map((item, j) => <li key={j}>{inline(item)}</li>)}</ul>)}
-  </article>
-}

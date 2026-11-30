@@ -110,6 +110,8 @@ export interface SummaryState {
   /** A generation for this video is already running in this process. */
   pending: boolean
 }
+/** Stored summaries for a batch of video IDs; IDs without one are absent. */
+export type SummaryLookup = Record<string, Envelope<VideoSummary>>
 export interface ProviderState {
   id: ProviderId
   base: string

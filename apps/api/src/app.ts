@@ -6,7 +6,7 @@ import type { CommentOrder, VideoKind } from '@atlas/shared'
 import { Cache } from './cache.ts'
 import { DEFAULT_INVIDIOUS, DEFAULT_PIPED, DEFAULT_PIPED_MEDIA, Invidious, Piped, VIDEO_ID } from './provider.ts'
 import { ApiError, VideoService } from './service.ts'
-import { DEFAULT_MONICA, Summarizer } from './summary.ts'
+import { DEFAULT_MONICA, MAX_SUMMARY_LOOKUP, Summarizer } from './summary.ts'
 import { safeBase, Telemetry, Transport, UpstreamError } from './transport.ts'
 
 export interface AppOptions {
@@ -92,6 +92,13 @@ export function createApp(options: AppOptions = {}) {
     return service.transcript(validId(req.params.id), req.params.track)
   })
   app.get<{Params: VideoParams}>('/api/videos/:id/summary', async req => summarizer.state(validId(req.params.id)))
+  app.get<{Querystring: {ids?: string}}>('/api/summaries', async req => {
+    const ids = [...new Set(typeof req.query.ids === 'string' ? req.query.ids.split(',') : [])]
+    if (!ids.length || ids.length > MAX_SUMMARY_LOOKUP || !ids.every(id => VIDEO_ID.test(id))) {
+      throw new ApiError('INVALID_SUMMARY_QUERY', '需要 1–' + MAX_SUMMARY_LOOKUP + ' 个有效视频 ID。', 400)
+    }
+    return summarizer.lookup(ids)
+  })
   app.post<{Params: VideoParams}>('/api/videos/:id/summary', async req => {
     // Generating spends Monica quota. A custom header forces a CORS preflight, which this API never grants,
     // so other sites cannot trigger it with a simple cross-origin POST.

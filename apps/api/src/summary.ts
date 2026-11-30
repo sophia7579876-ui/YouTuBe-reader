@@ -1,9 +1,11 @@
-import type { SummaryState, VideoSummary } from '@atlas/shared'
+import type { SummaryLookup, SummaryState, VideoSummary } from '@atlas/shared'
 import type { Cache } from './cache.ts'
 import { ApiError } from './service.ts'
 import { safeBase } from './transport.ts'
 
 export const DEFAULT_MONICA = 'http://127.0.0.1:8787'
+/** One search returns at most 100 videos, so one lookup covers a whole result list. */
+export const MAX_SUMMARY_LOOKUP = 100
 const LANGUAGE = 'zh-CN'
 // A summary is paid for once; the video it describes does not change, so keep it long.
 const TTL = 90 * 24 * 3600_000
@@ -21,6 +23,13 @@ export class Summarizer {
   private identity(id: string) { return ['summary-v1', 'monica', id, LANGUAGE] }
   state(id: string): SummaryState {
     return {saved: this.cache.peek<VideoSummary>(this.identity(id)), pending: this.cache.loading(this.identity(id))}
+  }
+  /** Stored summaries only, for a whole result list; never calls Monica. */
+  lookup(ids: readonly string[]): SummaryLookup {
+    return Object.fromEntries(ids.flatMap(id => {
+      const saved = this.cache.peek<VideoSummary>(this.identity(id))
+      return saved ? [[id, saved]] : []
+    }))
   }
   /** Concurrent calls for one video share a single upstream request, so a double click is charged once. */
   create(id: string) { return this.cache.get(this.identity(id), TTL, () => this.request(id)) }

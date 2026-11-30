@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { createServer, type IncomingMessage } from 'node:http'
 import test from 'node:test'
 import type { AddressInfo } from 'node:net'
-import type { Envelope, SummaryState, VideoSummary } from '@atlas/shared'
+import type { Envelope, SummaryLookup, SummaryState, VideoSummary } from '@atlas/shared'
 import { createApp } from '../apps/api/src/app.ts'
 import { boldRuns, summaryBlocks } from '../apps/web/src/summary-text.ts'
 
@@ -85,6 +85,28 @@ test('summary reports a running generation, an absent service and upstream failu
   assert.equal(down.statusCode, 503)
   assert.equal(down.json().error, 'SUMMARY_UNAVAILABLE')
   assert.match(down.json().reasons[0], /npm start/)
+})
+
+test('summary lookup returns stored summaries for a result list without calling Monica', async t => {
+  const upstream = await monica(body => ({body: {summary: '摘要 ' + body.video_id, billing: {charged: 100}}}))
+  const app = createApp({db: ':memory:', monica: upstream.url})
+  t.after(async () => { await app.close(); upstream.close() })
+  await app.inject({...generate, url: '/api/videos/mGnWFfMBvm0/summary'})
+  assert.equal(upstream.calls.length, 1)
+
+  const found = await app.inject('/api/summaries?ids=mGnWFfMBvm0,UUg5oij7ptw,mGnWFfMBvm0')
+  assert.equal(found.statusCode, 200)
+  const saved = found.json<SummaryLookup>()
+  assert.deepEqual(Object.keys(saved), ['mGnWFfMBvm0'])
+  assert.equal(saved.mGnWFfMBvm0.cached, true)
+  assert.equal(saved.mGnWFfMBvm0.data.text, '摘要 mGnWFfMBvm0')
+  assert.equal(upstream.calls.length, 1, 'lookup never generates')
+
+  const many = Array.from({length: 101}, (_, i) => 'abcdefghi' + i.toString(36).padStart(2, '0')).join(',')
+  for (const ids of ['', 'bad', many]) {
+    assert.equal((await app.inject('/api/summaries?ids=' + ids)).statusCode, 400, 'ids=' + ids.slice(0, 20))
+  }
+  assert.equal((await app.inject('/api/summaries')).statusCode, 400)
 })
 
 test('summary text keeps the Markdown subset as plain text blocks', () => {

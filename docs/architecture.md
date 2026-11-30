@@ -25,6 +25,7 @@ flowchart LR
 | `GET /api/videos/:id/comments?order=&cursor=` | 热门／最新首屏，分页或回复对应的游标 |
 | `GET /api/videos/:id/transcripts/:track` | 返回统一毫秒时间轴、逐段正文及全文 |
 | `GET /api/videos/:id/summary` | 只读已保存的 AI 摘要和是否正在生成，不调用 Monica |
+| `GET /api/summaries?ids=` | 一次读取最多 100 个视频已保存的摘要，搜索列表用它显示，不调用 Monica |
 | `POST /api/videos/:id/summary` | 经 monica-api 的 `/v1/youtube/summarize` 生成简体中文摘要，需带 `X-Atlas-Action: summarize` 头 |
 | `GET /api/thumbnail/:id` | 同源 TTL 缓存的缩略图 |
 | `GET /api/status` | 当前进程的请求诊断与缓存计数 |
@@ -40,6 +41,6 @@ flowchart LR
 
 SQLite 以原子写入保存带 TTL 的响应。搜索 20 分钟，部分结果 2 分钟，详情 30 分钟，评论及统计 10 分钟，字幕 12 小时。相同在途请求合并。缩略图用短期内存缓存并限制队列。缓存状态和实际采集时间随响应返回。请求日志保留来源、操作、结果和耗时，省略带签名地址、上游游标和评论正文。
 
-AI 摘要每次约扣 100 分 Monica 摘要额度，所以只在 POST 时生成。同一视频的并发请求合并为一次上游调用，成功结果在 SQLite 保留 90 天，失败不缓存。POST 要求自定义请求头，跨站页面无法绕过 CORS 预检触发扣费。monica-api 不可达时返回 503 并提示启动方式。
+AI 摘要每次约扣 100 分 Monica 摘要额度，所以只在 POST 时生成。搜索列表的批量生成由浏览器逐条发送 POST，一次只生成一条；服务不可达或密钥错误时整批停止，单条失败则记下并继续。同一视频的并发请求合并为一次上游调用，成功结果在 SQLite 保留 90 天，失败不缓存。POST 要求自定义请求头，跨站页面无法绕过 CORS 预检触发扣费。monica-api 不可达时返回 503 并提示启动方式。
 
 默认是单进程本机 POC。若要多人公开使用，应给部署另加请求鉴权、跨进程配额、监控和持久化策略，并向实例运营者确认持续用量。
