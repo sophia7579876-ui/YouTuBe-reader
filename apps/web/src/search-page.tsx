@@ -6,6 +6,7 @@ import { exportCsv, saveFile } from './export.ts'
 import { CacheTime, Empty, ErrorBox, Heading, Loading, Source, SummaryText, Thumbnail } from './ui.tsx'
 import type { SearchState } from './search-state.ts'
 import type { ListSummaries } from './summary-state.ts'
+import { bounded, rangePresets, readRange, withinViews } from './view-range.ts'
 
 const suggestions = ['AI Agent', 'Claude Code', 'OpenAI Codex', 'AI automation']
 const sortNames: Record<VideoSort, string> = {views:'播放量', publishedAt:'发布日期', comments:'评论数', likes:'点赞数'}
@@ -20,7 +21,6 @@ export function SearchPage({s}: {s: SearchState}) {
   const active = s.response?.data.options
   const pending = !!s.progress && s.progress.done < s.progress.total
   const sm = s.summaries
-  const waiting = sm.missing(s.videos.map(v => v.id))
   function runSearch(value?: string) {
     setPage(1)
     void s.search(value)
@@ -110,17 +110,11 @@ export function SearchPage({s}: {s: SearchState}) {
             <button className="button secondary small" disabled={!s.canEnrich || pending} onClick={() => void s.enrich()}>
               {pending ? '补齐中 ' + s.progress!.done + '/' + s.progress!.total : '补齐点赞和评论数'}
             </button>
-            {sm.running && <button className="button subtle small" type="button" onClick={sm.stop}>停止生成</button>}
-            <button className="button secondary small" disabled={sm.running || !waiting.length} onClick={() => void sm.generate(s.videos.map(v => v.id))}
-              title="按当前筛选和排序依次生成，每条约扣 100 分 Monica 摘要额度；已生成的不再扣分">
-              {sm.running ? <LoaderCircle className="spin" size={15}/> : <Sparkles size={15}/>}
-              {sm.running ? '摘要生成中 ' + sm.progress!.done + '/' + sm.progress!.total
-                : waiting.length ? '生成 ' + waiting.length + ' 条摘要 · 约 ' + number(waiting.length * 100) + ' 分' : '摘要已全部生成'}
-            </button>
             {!!s.videos.length && <a href="#/analysis" className="button outline small"><BarChart3 size={15} />分析</a>}
           </div>
         </div>
         {s.response.data.warnings.length > 0 && <div className="notice warning" role="status">{s.response.data.warnings.join(' ')}</div>}
+        {!!s.videos.length && <SummaryBar videos={s.videos} summaries={sm}/>}
         {sm.fatal && <ErrorBox message={sm.fatal}/>}
         {sm.progress && !sm.running && sm.progress.failed > 0 && <div className="notice warning" role="status">
           有 {sm.progress.failed} 条摘要生成失败，再点一次生成按钮会只重试缺少的。
@@ -166,6 +160,43 @@ function VideoRows({video, summaries: sm}: {video: Video; summaries: ListSummari
         : <span className="summary-note error">摘要生成失败：{error}</span>}
     </td></tr>}
   </Fragment>
+}
+
+function SummaryBar({videos, summaries: sm}: {videos: readonly Video[]; summaries: ListSummaries}) {
+  const range = readRange(sm.range)
+  const eligible = videos.filter(v => withinViews(v.views, range))
+  const waiting = sm.missing(eligible.map(v => v.id))
+  const unknown = bounded(range) && !range.error ? videos.filter(v => v.views === null).length : 0
+  const set = (patch: Partial<typeof sm.range>) => sm.setRange({...sm.range, ...patch})
+  return <div className="summary-bar" role="group" aria-label="AI 摘要生成">
+    <span className="summary-tag"><Sparkles size={13}/>AI 摘要</span>
+    <div className="view-range">
+      <span>播放量</span>
+      <input aria-label="摘要播放量下限" placeholder="下限 不限" value={sm.range.min} onChange={e => set({min: e.target.value})}/>
+      <span aria-hidden="true">–</span>
+      <input aria-label="摘要播放量上限" placeholder="上限 不限" value={sm.range.max} onChange={e => set({max: e.target.value})}/>
+    </div>
+    <div className="range-presets">{rangePresets.map(p => {
+      const active = p.min === sm.range.min && p.max === sm.range.max
+      return <button key={p.label} type="button" className={'quick-link' + (active ? ' selected' : '')} aria-pressed={active}
+        onClick={() => sm.setRange({min: p.min, max: p.max})}>{p.label}</button>
+    })}</div>
+    <div className="button-group">
+      {sm.running && <button className="button subtle small" type="button" onClick={sm.stop}>停止生成</button>}
+      <button className="button primary small" type="button" disabled={sm.running || !waiting.length || !!range.error}
+        onClick={() => void sm.generate(eligible.map(v => v.id))}>
+        {sm.running ? <LoaderCircle className="spin" size={15}/> : <Sparkles size={15}/>}
+        {sm.running ? '摘要生成中 ' + sm.progress!.done + '/' + sm.progress!.total
+          : range.error ? '请先修正播放量区间'
+          : waiting.length ? '生成 ' + waiting.length + ' 条摘要 · 约 ' + number(waiting.length * 100) + ' 分' : '没有待生成的摘要'}
+      </button>
+    </div>
+    <p className={'summary-hint' + (range.error ? ' error' : '')} role={range.error ? 'alert' : undefined}>
+      {range.error ?? '当前列表 ' + videos.length + ' 条，播放量符合 ' + eligible.length + ' 条，其中已有摘要 '
+        + (eligible.length - waiting.length) + ' 条。按列表排序依次生成，每条约 100 分，已生成的不再扣分。'
+        + (unknown ? '播放量未知的 ' + unknown + ' 条不计入。' : '')}
+    </p>
+  </div>
 }
 
 // Monica often opens with "以下是关于 X 的综合摘要：", which would fill the collapsed preview.

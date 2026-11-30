@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import type { Envelope, SummaryLookup, SummaryState, VideoSummary } from '@atlas/shared'
 import { createApp } from '../apps/api/src/app.ts'
 import { boldRuns, summaryBlocks } from '../apps/web/src/summary-text.ts'
+import { parseCount, readRange, withinViews } from '../apps/web/src/view-range.ts'
 
 type Reply = {status?: number; body: unknown; delayMs?: number}
 async function monica(reply: (body: Record<string, unknown>, req: IncomingMessage) => Reply) {
@@ -121,4 +122,19 @@ test('summary text keeps the Markdown subset as plain text blocks', () => {
   assert.deepEqual(boldRuns('a **b** c ** d'), [
     {bold: false, text: 'a '}, {bold: true, text: 'b'}, {bold: false, text: ' c ** d'},
   ])
+})
+
+test('summary view range reads typed counts and keeps both bounds inclusive', () => {
+  assert.deepEqual(['', '50000', '100,000', '5万', '1.2w', '3k', '2M', '1亿', '10万次', ' 8 千 '].map(parseCount),
+    [null, 50000, 100000, 50000, 12000, 3000, 2000000, 100000000, 100000, 8000])
+  assert.deepEqual(['abc', '5万万', '-1', '1e5'].map(parseCount), [undefined, undefined, undefined, undefined])
+
+  const range = readRange({min: '1万', max: '10万'})
+  assert.deepEqual(range, {min: 10000, max: 100000, error: null})
+  assert.deepEqual([9999, 10000, 100000, 100001, null].map(views => withinViews(views, range)), [false, true, true, false, false])
+  assert.equal(withinViews(null, readRange({min: '', max: ''})), true, 'no bound keeps videos with unknown views')
+  assert.equal(withinViews(5, readRange({min: '', max: '1万'})), true)
+  assert.match(readRange({min: '10万', max: '1万'}).error!, /下限不能大于上限/)
+  assert.match(readRange({min: 'x', max: ''}).error!, /下限无法识别/)
+  assert.equal(withinViews(50000, readRange({min: 'x', max: ''})), false)
 })

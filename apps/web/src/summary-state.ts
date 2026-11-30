@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Envelope, SummaryLookup, VideoSummary } from '@atlas/shared'
 import { createSummary, RequestError, request } from './lib.ts'
+import type { ViewRangeInput } from './view-range.ts'
 
 // Errors that would repeat for every remaining video, so the batch stops at the first one.
 const FATAL = new Set(['SUMMARY_UNAVAILABLE', 'SUMMARY_AUTH'])
@@ -10,6 +11,8 @@ export function useListSummaries(ids: readonly string[]) {
   const [items, setItems] = useState<Record<string, Envelope<VideoSummary>>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [fatal, setFatal] = useState('')
+  // Kept here rather than in the page so the range survives a visit to a detail page.
+  const [range, setRange] = useState<ViewRangeInput>({min: '', max: ''})
   const [progress, setProgress] = useState<{done: number; total: number; failed: number; current: string | null}>()
   const batch = useRef<AbortController | null>(null)
   const key = ids.join(',')
@@ -57,7 +60,7 @@ export function useListSummaries(ids: readonly string[]) {
     setProgress(undefined)
   }
   const running = !!progress && progress.done < progress.total
-  return {items, errors, fatal, progress, running, generate, stop,
+  return {items, errors, fatal, progress, running, generate, stop, range, setRange,
     missing: (list: readonly string[]) => list.filter(id => !items[id])}
 }
 export type ListSummaries = ReturnType<typeof useListSummaries>
